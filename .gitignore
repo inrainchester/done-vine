@@ -1,0 +1,9 @@
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+node_modules/
+.thumbs/
+.done_vine_thumbs/
+Done_List_Assets/
+每日Done_List.md

@@ -1,0 +1,9 @@
+{
+  "name": "done-vine",
+  "displayName": "时光藤 (每日 Done List)",
+  "version": "1.1.0",
+  "author": "inrainchester",
+  "repository": "https://github.com/inrainchester/done-vine",
+  "logo": "assets/icon.svg",
+  "description": "温润纸感植物风每日完成事项时间轴，支持照片分支与本地 Markdown 双向实时同步"
+}

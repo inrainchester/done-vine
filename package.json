@@ -1,0 +1,19 @@
+{
+  "name": "done-vine",
+  "version": "1.1.0",
+  "description": "时光藤（Done Vine）：温润纸感植物风每日完成事项时间轴，支持 Antigravity 插件与跨平台浏览器独立运行，与本地 Markdown 双向实时同步。",
+  "type": "module",
+  "main": "start.mjs",
+  "scripts": {
+    "start": "node start.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT",
+  "author": "inrainchester",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/inrainchester/done-vine.git"
+  }
+}

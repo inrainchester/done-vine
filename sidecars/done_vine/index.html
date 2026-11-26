@@ -1,0 +1,3256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>时光藤 · 每日 Done List</title>
+  <script src="/preload.js"></script>
+  <style>
+    :root {
+      --paper-bg: #F7F4ED;
+      --paper-glow: #FBF9F4;
+      --paper-edge: #EFE9DC;
+      --card-bg: rgba(255, 253, 248, 0.84);
+      --card-bg-hover: rgba(255, 254, 250, 0.96);
+      --card-border: rgba(108, 133, 105, 0.16);
+      --card-border-hover: rgba(108, 133, 105, 0.34);
+      --highlight-bg: rgba(253, 246, 234, 0.94);
+      --highlight-border: rgba(197, 138, 82, 0.36);
+      --highlight-accent: #C58A52;
+      --vine-main: #6C8569;
+      --vine-light: #93A88E;
+      --vine-soft: #B9C7B5;
+      --vine-deep: #4F684D;
+      --ink-primary: #2C2E2B;
+      --ink-secondary: #7B776E;
+      --ink-muted: #9D988E;
+      --thumb-placeholder: #EDE7DA;
+      --shadow-card: 0 2px 12px rgba(72, 63, 46, 0.045);
+      --shadow-float: 0 8px 28px rgba(62, 54, 40, 0.10);
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-serif: "Songti SC", "Noto Serif SC", "STSong", "SimSun", "NSimSun", "Georgia", serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      min-height: 100vh;
+      background-color: var(--paper-bg) !important;
+      background-image:
+        radial-gradient(ellipse 80% 55% at 50% 35%, var(--paper-glow) 0%, var(--paper-bg) 62%, var(--paper-edge) 100%) !important;
+      background-attachment: fixed !important;
+      color: var(--ink-primary) !important;
+      font-family: var(--font-sans) !important;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* 纸张微颗粒纹理层 */
+    .paper-grain {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0.032;
+      z-index: 1;
+    }
+
+    /* 左上角极淡年月浮标（窄屏移至右上角避开左侧藤蔓） */
+    .month-watermark {
+      position: fixed;
+      top: 18px;
+      left: 22px;
+      z-index: 20;
+      font-family: var(--font-serif);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      background: rgba(247, 244, 237, 0.82);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(108, 133, 105, 0.10);
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    @media (max-width: 699px) {
+      .month-watermark {
+        top: 12px;
+        left: auto;
+        right: 14px;
+      }
+      .filter-pill-bar {
+        top: 46px !important;
+        right: 14px !important;
+      }
+    }
+
+    /* 筛选激活提示 */
+    .filter-pill-bar {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      z-index: 22;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      background: rgba(255, 253, 248, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(108, 133, 105, 0.22);
+      box-shadow: 0 3px 12px rgba(72, 63, 46, 0.06);
+    }
+    .filter-pill-bar.visible {
+      display: inline-flex;
+    }
+    .filter-pill-clear {
+      border: none;
+      background: none;
+      color: var(--vine-deep);
+      cursor: pointer;
+      font-size: 12px;
+      padding: 0 2px;
+      font-family: inherit;
+    }
+    .filter-pill-clear:hover {
+      text-decoration: underline;
+    }
+
+    /* 主画布 */
+    .vine-canvas {
+      position: relative;
+      z-index: 2;
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 78px 28px 46vh;
+    }
+    .vine-canvas.is-narrow {
+      padding: 64px 16px 42vh 14px;
+    }
+
+    .vine-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 1;
+    }
+
+    .vine-stream {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 顶部历史起点与向上分批加载条 */
+    .vine-origin-cap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 34px;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: var(--ink-muted);
+      opacity: 0.72;
+      user-select: none;
+    }
+    .vine-canvas.is-narrow .vine-origin-cap {
+      justify-content: flex-start;
+      padding-left: 36px;
+    }
+    .load-older-bar {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 28px;
+    }
+    .vine-canvas.is-narrow .load-older-bar {
+      justify-content: flex-start;
+      padding-left: 36px;
+    }
+    .load-older-btn {
+      border: 1px dashed rgba(108, 133, 105, 0.30);
+      background: rgba(255, 253, 248, 0.76);
+      color: var(--ink-secondary);
+      border-radius: 999px;
+      padding: 5px 14px;
+      font-size: 11.5px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.2s ease;
+    }
+    .load-older-btn:hover {
+      border-color: var(--vine-main);
+      color: var(--vine-deep);
+      background: rgba(255, 253, 248, 0.96);
+    }
+
+    /* 断更间隙 */
+    .gap-row {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 18px 0;
+    }
+    .gap-row.before-boundary {
+      padding-bottom: 6px;
+    }
+    .vine-canvas.is-narrow .gap-row {
+      justify-content: flex-start;
+      padding-left: 36px;
+    }
+
+    /* 周 / 月分界 */
+    .boundary-row {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .boundary-row.is-month {
+      padding: 20px 0 12px;
+    }
+    .boundary-row.is-week {
+      padding: 12px 0 8px;
+    }
+    .boundary-row.after-gap {
+      padding-top: 6px;
+    }
+    .boundary-row::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      height: 1px;
+      pointer-events: none;
+    }
+    .boundary-row.is-month::before {
+      width: min(440px, 84%);
+      background: linear-gradient(90deg, transparent, rgba(108, 133, 105, 0.28) 22%, rgba(108, 133, 105, 0.28) 78%, transparent);
+    }
+    .boundary-row.is-week::before {
+      width: min(210px, 52%);
+      background: linear-gradient(90deg, transparent, rgba(108, 133, 105, 0.17) 25%, rgba(108, 133, 105, 0.17) 75%, transparent);
+    }
+    .boundary-label {
+      position: relative;
+      z-index: 1;
+      background: #F7F4ED;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .boundary-row.is-month .boundary-label {
+      padding: 2px 14px;
+      font-family: var(--font-serif);
+      font-variant-numeric: tabular-nums;
+      font-size: 12.5px;
+      letter-spacing: 0.1em;
+      color: var(--vine-deep);
+    }
+    .boundary-row.is-week .boundary-label {
+      padding: 1px 10px;
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+    }
+    .vine-canvas.is-narrow .boundary-row {
+      justify-content: flex-start;
+      padding-left: 36px;
+      gap: 10px;
+    }
+    .vine-canvas.is-narrow .boundary-row::before {
+      display: none;
+    }
+    .vine-canvas.is-narrow .boundary-row::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, rgba(108, 133, 105, 0.22), transparent);
+    }
+    .vine-canvas.is-narrow .boundary-row.is-week::after {
+      background: linear-gradient(90deg, rgba(108, 133, 105, 0.14), transparent);
+    }
+    .vine-canvas.is-narrow .boundary-label {
+      padding-left: 0;
+      padding-right: 4px;
+      background: transparent;
+    }
+    .gap-anchor {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 4px;
+      height: 4px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .vine-canvas.is-narrow .gap-anchor {
+      left: 12px;
+    }
+    .gap-pill {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 11px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      background: #F7F4ED;
+      border: 1px dashed rgba(108, 133, 105, 0.28);
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+    .gap-pill:hover {
+      color: var(--vine-deep);
+      border-color: rgba(108, 133, 105, 0.55);
+      background: rgba(255, 253, 248, 0.96);
+    }
+
+    .gap-popover {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      min-width: 196px;
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 6px;
+      background: rgba(255, 253, 248, 0.97);
+      border: 1px solid rgba(108, 133, 105, 0.22);
+      border-radius: 12px;
+      box-shadow: var(--shadow-float);
+      backdrop-filter: blur(12px);
+    }
+    .vine-canvas.is-narrow .gap-popover {
+      left: 36px;
+      transform: none;
+    }
+    .gap-popover-title {
+      font-size: 11px;
+      color: var(--ink-muted);
+      padding: 4px 8px 6px;
+      border-bottom: 1px solid rgba(108, 133, 105, 0.10);
+      margin-bottom: 4px;
+    }
+    .gap-date-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      border: none;
+      background: transparent;
+      padding: 6px 8px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      color: var(--ink-primary);
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+    }
+    .gap-date-btn:hover {
+      background: rgba(108, 133, 105, 0.10);
+      color: var(--vine-deep);
+    }
+    .gap-date-btn span:last-child {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    /* 单日组 */
+    .day-group {
+      position: relative;
+      padding: 10px 0 18px;
+    }
+    .day-group.is-flash .node-core {
+      box-shadow: 0 0 0 8px rgba(197, 138, 82, 0.25);
+    }
+
+    /* 日节点头部 */
+    .day-header-row {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 36px 1fr;
+      align-items: center;
+      margin-bottom: 14px;
+      min-height: 28px;
+    }
+    .day-date-left {
+      justify-self: end;
+      padding-right: 10px;
+      font-family: var(--font-serif);
+      font-variant-numeric: tabular-nums;
+      font-size: 15.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .day-year-tag {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--ink-muted);
+    }
+    .day-meta-right {
+      justify-self: start;
+      padding-left: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .day-weekday {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      letter-spacing: 0.04em;
+    }
+    .day-count-hint {
+      font-size: 11px;
+      color: var(--ink-muted);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .day-header-row:hover .day-count-hint {
+      opacity: 1;
+    }
+
+    .node-anchor {
+      justify-self: center;
+      position: relative;
+      width: 14px;
+      height: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .node-core {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--paper-bg);
+      border: 2.2px solid var(--vine-main);
+      box-shadow: 0 0 0 3px rgba(247, 244, 237, 0.92);
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .day-header-row:hover .node-core {
+      transform: scale(1.18);
+      border-color: var(--vine-deep);
+    }
+
+    /* 今日嫩芽节点 */
+    .day-group.is-today .node-core {
+      width: 14px;
+      height: 14px;
+      background: var(--highlight-accent);
+      border: 2.5px solid #FDF9F1;
+      box-shadow: 0 0 0 2px rgba(197, 138, 82, 0.35), 0 0 14px rgba(197, 138, 82, 0.25);
+    }
+    .today-halo {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(197, 138, 82, 0.42);
+      animation: budPulse 4s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes budPulse {
+      0%, 100% { transform: scale(0.92); opacity: 0.45; }
+      50% { transform: scale(1.28); opacity: 0.12; }
+    }
+    .today-badge {
+      display: inline-block;
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(197, 138, 82, 0.14);
+      color: #9A6533;
+      letter-spacing: 0.06em;
+    }
+
+    .vine-canvas.is-narrow .day-header-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-left: 36px;
+      min-height: 26px;
+    }
+    .vine-canvas.is-narrow .node-anchor {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .vine-canvas.is-narrow .day-date-left {
+      padding-right: 0;
+      font-size: 14.5px;
+    }
+    .vine-canvas.is-narrow .day-meta-right {
+      padding-left: 0;
+    }
+
+    /* 日节点悬停加号 */
+    .day-add-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1px solid rgba(108, 133, 105, 0.25);
+      background: rgba(255, 253, 248, 0.9);
+      color: var(--vine-deep);
+      font-size: 13px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0;
+      transform: scale(0.88);
+      transition: opacity 0.18s ease, transform 0.18s ease, background 0.18s ease;
+    }
+    .day-header-row:hover .day-add-btn,
+    .day-group.is-today .day-add-btn {
+      opacity: 0.85;
+      transform: scale(1);
+    }
+    .day-add-btn:hover {
+      opacity: 1 !important;
+      background: rgba(108, 133, 105, 0.14);
+    }
+
+    /* 分支容器 */
+    .items-grid {
+      display: grid;
+      grid-template-columns: 1fr 78px 1fr;
+      row-gap: 11px;
+      align-items: start;
+    }
+    .vine-canvas.is-narrow .items-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-left: 36px;
+    }
+
+    .branch-slot {
+      display: flex;
+      min-width: 0;
+    }
+    .branch-slot.side-left {
+      grid-column: 1;
+      justify-content: flex-end;
+    }
+    .branch-slot.side-right {
+      grid-column: 3;
+      justify-content: flex-start;
+    }
+    .vine-canvas.is-narrow .branch-slot {
+      justify-content: flex-start !important;
+      width: 100%;
+    }
+
+    /* 事项卡片 */
+    .item-card {
+      position: relative;
+      width: fit-content;
+      max-width: 100%;
+      min-width: 160px;
+      padding: 11px 15px;
+      border-radius: 13px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      box-shadow: var(--shadow-card);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+    }
+    .vine-canvas.is-narrow .item-card {
+      width: 100%;
+    }
+    /* 纯照片分支卡片保持紧凑标本画框感，不强制拉满全宽 */
+    .item-card.is-photo-only {
+      padding: 6px;
+      min-width: 0;
+      width: fit-content !important;
+    }
+    .item-card:hover {
+      background: var(--card-bg-hover);
+      border-color: var(--card-border-hover);
+      box-shadow: 0 5px 18px rgba(72, 63, 46, 0.08);
+      transform: translateY(-1px);
+    }
+    .item-card.is-highlighted {
+      background: var(--highlight-bg);
+      border-color: var(--highlight-border);
+      box-shadow: 0 3px 14px rgba(197, 138, 82, 0.10);
+    }
+    .item-card.is-highlighted:hover {
+      border-color: rgba(197, 138, 82, 0.56);
+    }
+    .item-card.is-new {
+      animation: sproutIn 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes sproutIn {
+      from { opacity: 0; transform: translateY(6px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .item-body {
+      font-size: 13.8px;
+      line-height: 1.62;
+      color: var(--ink-primary);
+      word-break: break-word;
+      padding-right: 4px;
+    }
+    .item-star-mark {
+      color: var(--highlight-accent);
+      margin-right: 5px;
+      font-size: 12.5px;
+      vertical-align: 0.5px;
+    }
+    .item-note {
+      font-size: 12.4px;
+      color: var(--ink-secondary);
+    }
+
+    /* 图文同行布局（1张图时和文字并排一行） */
+    .item-inline-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .item-inline-row .item-body {
+      flex: 1;
+      min-width: 0;
+      padding-right: 0;
+    }
+
+    /* 固定尺寸缩略图容器（CLS = 0，确保藤蔓末端精准对齐） */
+    .thumb-btn {
+      position: relative;
+      display: block;
+      padding: 0;
+      border: 1px solid rgba(108, 133, 105, 0.16);
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--thumb-placeholder);
+      cursor: zoom-in;
+      flex-shrink: 0;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .thumb-btn:hover {
+      border-color: rgba(108, 133, 105, 0.42);
+    }
+    .thumb-btn img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.26s ease;
+    }
+    .thumb-btn:hover img {
+      transform: scale(1.04);
+    }
+
+    .thumb-inline-single {
+      width: 58px;
+      height: 58px;
+      border-radius: 8px;
+    }
+    .vine-canvas.is-narrow .thumb-inline-single {
+      width: 52px;
+      height: 52px;
+    }
+
+    .thumb-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .thumb-inline-multi {
+      width: 52px;
+      height: 52px;
+      border-radius: 8px;
+    }
+
+    .thumb-solo {
+      width: 168px;
+      height: 118px;
+      border-radius: 9px;
+    }
+    .vine-canvas.is-narrow .thumb-solo {
+      width: 156px;
+      height: 110px;
+    }
+
+    .thumb-solo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 82px);
+      gap: 4px;
+    }
+    .thumb-solo-tile {
+      width: 82px;
+      height: 66px;
+      border-radius: 8px;
+    }
+    .vine-canvas.is-narrow .thumb-solo-grid {
+      grid-template-columns: repeat(2, 76px);
+    }
+    .vine-canvas.is-narrow .thumb-solo-tile {
+      width: 76px;
+      height: 62px;
+    }
+
+    .photo-star-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 3;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: rgba(253, 246, 234, 0.92);
+      color: var(--highlight-accent);
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+      pointer-events: none;
+    }
+
+    /* 悬停浮现的极轻动作条 */
+    .item-actions {
+      position: absolute;
+      top: -10px;
+      right: 10px;
+      z-index: 4;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 5px;
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.96);
+      border: 1px solid rgba(108, 133, 105, 0.20);
+      box-shadow: 0 2px 8px rgba(72, 63, 46, 0.08);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(2px);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .item-card:hover .item-actions,
+    .item-card:focus-within .item-actions {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    .item-act-btn {
+      width: 22px;
+      height: 22px;
+      border: none;
+      background: transparent;
+      border-radius: 50%;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12.5px;
+      padding: 0;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .item-act-btn:hover {
+      background: rgba(108, 133, 105, 0.12);
+      color: var(--ink-primary);
+    }
+    .item-act-btn.is-star-on {
+      color: var(--highlight-accent);
+    }
+    .item-act-btn.is-danger:hover {
+      background: rgba(185, 84, 72, 0.12);
+      color: #A94438;
+    }
+
+    /* 原地编辑器 & 录入框（支持拖放/粘贴图片） */
+    .inline-composer-wrap {
+      margin-top: 12px;
+      display: flex;
+      justify-content: center;
+    }
+    .vine-canvas.is-narrow .inline-composer-wrap {
+      justify-content: flex-start;
+      padding-left: 36px;
+    }
+    .inline-composer {
+      width: 100%;
+      max-width: 440px;
+      background: rgba(255, 253, 248, 0.96);
+      border: 1px solid rgba(108, 133, 105, 0.34);
+      border-radius: 13px;
+      padding: 10px 12px;
+      box-shadow: 0 4px 18px rgba(72, 63, 46, 0.08);
+      transition: border-color 0.18s ease, background 0.18s ease;
+    }
+    .inline-composer.is-dragover {
+      border: 1.5px dashed var(--vine-deep);
+      background: rgba(244, 248, 242, 0.98);
+    }
+    .composer-textarea {
+      width: 100%;
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.55;
+      min-height: 44px;
+    }
+    .composer-textarea::placeholder {
+      color: var(--ink-muted);
+    }
+    .composer-photos {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 6px;
+    }
+    .composer-thumb-wrap {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(108, 133, 105, 0.22);
+      background: var(--thumb-placeholder);
+    }
+    .composer-thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .composer-thumb-del {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 16px;
+      height: 16px;
+      border: none;
+      border-radius: 50%;
+      background: rgba(34, 36, 33, 0.72);
+      color: #fff;
+      font-size: 11px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .composer-status {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--vine-deep);
+      margin-top: 6px;
+    }
+    .composer-status.is-error {
+      color: #A94438;
+    }
+    .composer-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(108, 133, 105, 0.10);
+    }
+    .composer-hint {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .composer-btns {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn-ghost {
+      border: 1px solid rgba(108, 133, 105, 0.20);
+      background: transparent;
+      color: var(--ink-secondary);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-ghost:hover {
+      background: rgba(108, 133, 105, 0.08);
+      color: var(--ink-primary);
+    }
+    .btn-ghost.is-star-active {
+      border-color: rgba(197, 138, 82, 0.45);
+      color: #9A6533;
+      background: rgba(197, 138, 82, 0.12);
+    }
+    .btn-sage {
+      border: none;
+      background: var(--vine-main);
+      color: #FAF8F2;
+      border-radius: 8px;
+      padding: 4px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-sage:hover {
+      background: var(--vine-deep);
+    }
+    .btn-sage:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    /* 今日待点亮引导卡片 & 轻盈收尾小枝 */
+    .today-empty-prompt {
+      margin: 6px auto 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px dashed rgba(197, 138, 82, 0.42);
+      background: rgba(253, 248, 239, 0.80);
+      color: #8A623C;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+    .today-empty-prompt:hover {
+      background: rgba(253, 246, 234, 0.96);
+      border-color: rgba(197, 138, 82, 0.72);
+      transform: translateY(-1px);
+    }
+    .today-prompt-wrap {
+      display: flex;
+      justify-content: center;
+    }
+    .vine-canvas.is-narrow .today-prompt-wrap {
+      justify-content: flex-start;
+      padding-left: 36px;
+    }
+    .today-quiet-add {
+      margin-top: 12px;
+      display: flex;
+      justify-content: center;
+    }
+    .vine-canvas.is-narrow .today-quiet-add {
+      justify-content: flex-start;
+      padding-left: 36px;
+    }
+    .today-twig-btn {
+      border: 1px dashed rgba(108, 133, 105, 0.28);
+      background: #F7F4ED;
+      color: var(--ink-secondary);
+      border-radius: 999px;
+      padding: 4px 13px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.2s ease;
+    }
+    .today-twig-btn:hover {
+      border-color: var(--vine-main);
+      color: var(--vine-deep);
+      background: rgba(255, 253, 248, 0.95);
+    }
+
+    .empty-filter-state {
+      text-align: center;
+      padding: 40px 16px;
+      color: var(--ink-muted);
+      font-size: 13.5px;
+    }
+
+    /* 右下角极克制悬浮胶囊 */
+    .floating-dock {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+    }
+    .dock-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dock-pill {
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(108, 133, 105, 0.22);
+      background: rgba(255, 253, 248, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--ink-primary);
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 4px 16px rgba(62, 54, 40, 0.08);
+      transition: all 0.2s ease;
+    }
+    .dock-pill:hover {
+      background: rgba(255, 253, 248, 0.98);
+      border-color: rgba(108, 133, 105, 0.42);
+      transform: translateY(-1px);
+    }
+    .dock-pill.is-near-today {
+      opacity: 0.56;
+    }
+    .dock-pill.is-near-today:hover {
+      opacity: 1;
+    }
+    .dock-pill.icon-only {
+      width: 34px;
+      padding: 0;
+      justify-content: center;
+    }
+    .dock-pill.is-open {
+      background: var(--vine-main);
+      color: #FAF8F2;
+      border-color: var(--vine-main);
+    }
+
+    /* 展开的工具抽屉 */
+    .tool-drawer {
+      width: 278px;
+      padding: 14px;
+      border-radius: 16px;
+      background: rgba(255, 253, 248, 0.95);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(108, 133, 105, 0.22);
+      box-shadow: var(--shadow-float);
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .tool-drawer.open {
+      display: flex;
+      animation: drawerPop 0.18s ease-out;
+    }
+    @keyframes drawerPop {
+      from { opacity: 0; transform: translateY(8px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .cal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-serif);
+      font-size: 13.5px;
+      color: var(--ink-primary);
+    }
+    .cal-nav-btn {
+      width: 24px;
+      height: 24px;
+      border: none;
+      background: transparent;
+      border-radius: 6px;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .cal-nav-btn:hover {
+      background: rgba(108, 133, 105, 0.10);
+      color: var(--ink-primary);
+    }
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+    .cal-days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+    }
+    .cal-cell {
+      position: relative;
+      height: 28px;
+      border: none;
+      background: transparent;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      font-family: inherit;
+    }
+    .cal-cell.is-empty {
+      cursor: default;
+      pointer-events: none;
+    }
+    .cal-cell.is-future {
+      opacity: 0.35;
+      cursor: default;
+    }
+    .cal-cell:not(.is-empty):not(.is-future):hover {
+      background: rgba(108, 133, 105, 0.10);
+      color: var(--ink-primary);
+    }
+    .cal-cell.is-today {
+      color: #9A6533;
+      font-weight: 600;
+      background: rgba(197, 138, 82, 0.12);
+    }
+    .cal-cell.has-data {
+      color: var(--ink-primary);
+      font-weight: 500;
+    }
+    .cal-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      margin-top: 1px;
+      background: var(--vine-main);
+    }
+    .cal-dot.is-star {
+      background: var(--highlight-accent);
+    }
+
+    .drawer-divider {
+      height: 1px;
+      background: rgba(108, 133, 105, 0.12);
+    }
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      background: rgba(247, 244, 237, 0.85);
+      border: 1px solid rgba(108, 133, 105, 0.18);
+    }
+    .search-box input {
+      border: none;
+      outline: none;
+      background: transparent;
+      width: 100%;
+      font-size: 12.5px;
+      color: var(--ink-primary);
+      font-family: inherit;
+    }
+    .search-box input::placeholder {
+      color: var(--ink-muted);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--ink-primary);
+      cursor: pointer;
+      user-select: none;
+    }
+    .switch-pill {
+      position: relative;
+      width: 34px;
+      height: 19px;
+      border-radius: 999px;
+      background: rgba(108, 133, 105, 0.22);
+      transition: background 0.2s ease;
+    }
+    .switch-pill::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #FFFDF8;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.16);
+      transition: transform 0.2s ease;
+    }
+    .toggle-row.active .switch-pill {
+      background: var(--highlight-accent);
+    }
+    .toggle-row.active .switch-pill::after {
+      transform: translateX(15px);
+    }
+
+    .drawer-stats {
+      font-size: 11px;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+    .drawer-data-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(108, 133, 105, 0.10);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .drawer-data-path {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      direction: rtl;
+      text-align: left;
+    }
+    .drawer-data-btn {
+      flex-shrink: 0;
+      border: none;
+      background: transparent;
+      color: var(--vine-deep);
+      font-size: 11px;
+      cursor: pointer;
+      padding: 1px 4px;
+      font-family: inherit;
+    }
+    .drawer-data-btn:hover {
+      text-decoration: underline;
+    }
+    .drawer-path-editor {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 4px;
+    }
+    .drawer-path-editor.open {
+      display: flex;
+    }
+    .drawer-path-input {
+      width: 100%;
+      border: 1px solid rgba(108, 133, 105, 0.26);
+      border-radius: 7px;
+      padding: 5px 8px;
+      font-size: 11px;
+      background: rgba(247, 244, 237, 0.85);
+      color: var(--ink-primary);
+      outline: none;
+      font-family: inherit;
+    }
+    .drawer-path-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .drawer-path-msg {
+      font-size: 10.5px;
+      color: #A94438;
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* 撤销删除提示条 */
+    .undo-toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translate(-50%, 16px);
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(44, 46, 43, 0.90);
+      color: #F7F4ED;
+      font-size: 12.5px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .undo-toast.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, 0);
+    }
+    .undo-btn {
+      border: none;
+      background: rgba(197, 138, 82, 0.24);
+      color: #F4C794;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .undo-btn:hover {
+      background: rgba(197, 138, 82, 0.38);
+    }
+
+    /* 静谧照片灯箱 */
+    .lightbox-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(24, 26, 23, 0.86);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 24px;
+    }
+    .lightbox-backdrop.open {
+      display: flex;
+      animation: lbFade 0.18s ease-out;
+    }
+    @keyframes lbFade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .lightbox-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 92vw;
+      max-height: 78vh;
+    }
+    .lightbox-img {
+      max-width: 88vw;
+      max-height: 76vh;
+      border-radius: 10px;
+      object-fit: contain;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+      background: rgba(255, 253, 248, 0.05);
+    }
+    .lightbox-close {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(247, 244, 237, 0.22);
+      background: rgba(247, 244, 237, 0.10);
+      color: #F7F4ED;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lightbox-close:hover {
+      background: rgba(247, 244, 237, 0.22);
+    }
+    .lightbox-nav {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(247, 244, 237, 0.20);
+      background: rgba(247, 244, 237, 0.10);
+      color: #F7F4ED;
+      font-size: 20px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lightbox-nav:hover {
+      background: rgba(247, 244, 237, 0.24);
+    }
+    .lightbox-nav.prev { left: 16px; }
+    .lightbox-nav.next { right: 16px; }
+    .lightbox-nav.hidden { display: none; }
+    .lightbox-caption {
+      margin-top: 14px;
+      max-width: min(560px, 88vw);
+      text-align: center;
+      color: rgba(247, 244, 237, 0.88);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .lightbox-meta {
+      font-size: 11.5px;
+      color: rgba(247, 244, 237, 0.56);
+      margin-bottom: 3px;
+      font-family: var(--font-serif);
+    }
+  </style>
+</head>
+<body>
+  <svg class="paper-grain" aria-hidden="true">
+    <filter id="grain-filter">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/>
+    </filter>
+    <rect width="100%" height="100%" filter="url(#grain-filter)"/>
+  </svg>
+
+  <div id="monthWatermark" class="month-watermark">时光藤</div>
+
+  <div id="filterPillBar" class="filter-pill-bar">
+    <span id="filterPillText"></span>
+    <button id="clearFiltersBtn" class="filter-pill-clear" type="button">清除</button>
+  </div>
+
+  <main id="vineCanvas" class="vine-canvas">
+    <svg id="vineSvg" class="vine-svg" aria-hidden="true"></svg>
+    <div id="vineStream" class="vine-stream"></div>
+  </main>
+
+  <div class="floating-dock">
+    <div id="toolDrawer" class="tool-drawer" role="dialog" aria-label="日历与检索">
+      <div class="cal-header">
+        <button id="calPrevBtn" class="cal-nav-btn" type="button" title="上个月">‹</button>
+        <span id="calMonthLabel"></span>
+        <button id="calNextBtn" class="cal-nav-btn" type="button" title="下个月">›</button>
+      </div>
+      <div>
+        <div class="cal-weekdays">
+          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+        </div>
+        <div id="calDaysGrid" class="cal-days"></div>
+      </div>
+      <div class="drawer-divider"></div>
+      <div class="search-box">
+        <span style="color: var(--ink-muted); font-size: 12px;">⌕</span>
+        <input id="searchInput" type="text" placeholder="搜索完成的事情…" autocomplete="off" />
+      </div>
+      <div id="highlightToggleRow" class="toggle-row" role="switch" aria-checked="false" tabindex="0">
+        <span>仅看高光时刻 ★</span>
+        <span class="switch-pill"></span>
+      </div>
+      <div id="drawerStats" class="drawer-stats"></div>
+      <div id="drawerDataRow" class="drawer-data-row">
+        <span id="drawerDataPath" class="drawer-data-path"></span>
+        <button id="drawerPathBtn" class="drawer-data-btn" type="button">迁移/更换</button>
+      </div>
+      <div id="drawerPathEditor" class="drawer-path-editor">
+        <input id="drawerPathInput" class="drawer-path-input" type="text" placeholder="输入 .md 绝对路径（支持 ~/... 或 C:\...）" />
+        <div class="drawer-path-actions">
+          <span id="drawerPathMsg" class="drawer-path-msg"></span>
+          <div style="display:flex;gap:5px;">
+            <button id="drawerPathCancelBtn" class="btn-ghost" style="padding:2px 8px;font-size:11px;" type="button">取消</button>
+            <button id="drawerPathSaveBtn" class="btn-sage" style="padding:2px 9px;font-size:11px;" type="button">应用</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dock-pills">
+      <button id="backTodayBtn" class="dock-pill" type="button" title="回到今天">
+        <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--highlight-accent);"></span>
+        <span>今日</span>
+      </button>
+      <button id="drawerToggleBtn" class="dock-pill icon-only" type="button" title="日历与检索">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="3"/>
+          <line x1="16" y1="2" x2="16" y2="6"/>
+          <line x1="8" y1="2" x2="8" y2="6"/>
+          <line x1="3" y1="10" x2="21" y2="10"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="undoToast" class="undo-toast" role="status" aria-live="polite">
+    <span id="undoToastText">已移除一条记录</span>
+    <button id="undoBtn" class="undo-btn" type="button">撤销</button>
+  </div>
+
+  <div id="lightboxBackdrop" class="lightbox-backdrop" role="dialog" aria-modal="true" aria-label="照片大图预览">
+    <button id="lbCloseBtn" class="lightbox-close" type="button" title="关闭 (Esc)">×</button>
+    <button id="lbPrevBtn" class="lightbox-nav prev" type="button" title="上一张 (←)">‹</button>
+    <div class="lightbox-stage">
+      <img id="lbImage" class="lightbox-img" alt="纪念照片预览" />
+    </div>
+    <button id="lbNextBtn" class="lightbox-nav next" type="button" title="下一张 (→)">›</button>
+    <div class="lightbox-caption">
+      <div id="lbMeta" class="lightbox-meta"></div>
+      <div id="lbText"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const NARROW_BREAKPOINT = 700;
+      const INITIAL_VISIBLE_DAYS = 30;
+      const LOAD_MORE_STEP = 25;
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+
+      const canvas = document.getElementById('vineCanvas');
+      const stream = document.getElementById('vineStream');
+      const svg = document.getElementById('vineSvg');
+      const monthWatermark = document.getElementById('monthWatermark');
+      const filterPillBar = document.getElementById('filterPillBar');
+      const filterPillText = document.getElementById('filterPillText');
+      const clearFiltersBtn = document.getElementById('clearFiltersBtn');
+      const backTodayBtn = document.getElementById('backTodayBtn');
+      const drawerToggleBtn = document.getElementById('drawerToggleBtn');
+      const toolDrawer = document.getElementById('toolDrawer');
+      const calPrevBtn = document.getElementById('calPrevBtn');
+      const calNextBtn = document.getElementById('calNextBtn');
+      const calMonthLabel = document.getElementById('calMonthLabel');
+      const calDaysGrid = document.getElementById('calDaysGrid');
+      const searchInput = document.getElementById('searchInput');
+      const highlightToggleRow = document.getElementById('highlightToggleRow');
+      const drawerStats = document.getElementById('drawerStats');
+      const drawerDataPath = document.getElementById('drawerDataPath');
+      const drawerPathBtn = document.getElementById('drawerPathBtn');
+      const drawerPathEditor = document.getElementById('drawerPathEditor');
+      const drawerPathInput = document.getElementById('drawerPathInput');
+      const drawerPathMsg = document.getElementById('drawerPathMsg');
+      const drawerPathCancelBtn = document.getElementById('drawerPathCancelBtn');
+      const drawerPathSaveBtn = document.getElementById('drawerPathSaveBtn');
+      const undoToast = document.getElementById('undoToast');
+      const undoToastText = document.getElementById('undoToastText');
+      const undoBtn = document.getElementById('undoBtn');
+      const lightboxBackdrop = document.getElementById('lightboxBackdrop');
+      const lbImage = document.getElementById('lbImage');
+      const lbMeta = document.getElementById('lbMeta');
+      const lbText = document.getElementById('lbText');
+      const lbCloseBtn = document.getElementById('lbCloseBtn');
+      const lbPrevBtn = document.getElementById('lbPrevBtn');
+      const lbNextBtn = document.getElementById('lbNextBtn');
+
+      const uiState = {
+        data: window.__INITIAL_STATE__ || {
+          version: '',
+          today: formatLocalDate(new Date()),
+          todayWeekday: '',
+          days: [],
+          stats: { totalDays: 0, totalItems: 0, highlightedItems: 0, totalPhotos: 0 }
+        },
+        visibleDayCount: INITIAL_VISIBLE_DAYS,
+        initialCentered: false,
+        composerDate: null,
+        editingKey: null,
+        openGapKey: null,
+        searchQuery: '',
+        onlyHighlight: false,
+        calYear: null,
+        calMonth: null,
+        inFlightMutation: false,
+        userScrolled: false,
+        newlyAddedIds: new Set(),
+        lastDeleted: null,
+        undoTimer: null,
+        vineSegments: [],
+        isNarrow: false,
+        vineRafId: null,
+        olderObserver: null,
+        lightboxGallery: [],
+        lightboxIndex: -1
+      };
+
+      initCalendarMonth();
+
+      function formatLocalDate(dt) {
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function parseLocalDate(dateStr) {
+        const [y, m, d] = String(dateStr).split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+
+      function diffDays(dateA, dateB) {
+        const a = parseLocalDate(dateA);
+        const b = parseLocalDate(dateB);
+        return Math.round((b - a) / 86400000);
+      }
+
+      function getSkippedDates(dateA, dateB) {
+        const list = [];
+        const start = parseLocalDate(dateA);
+        const end = parseLocalDate(dateB);
+        const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+        const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+        while (cur < end) {
+          list.push({
+            date: formatLocalDate(cur),
+            label: `${cur.getMonth() + 1}月${cur.getDate()}日`,
+            weekday: weekdays[cur.getDay()]
+          });
+          cur.setDate(cur.getDate() + 1);
+        }
+        return list;
+      }
+
+      function formatDisplayDate(dateStr) {
+        const [, m, d] = dateStr.split('-').map(Number);
+        return `${m}月${d}日`;
+      }
+
+      function getMondayOfWeek(dateStr) {
+        const dt = parseLocalDate(dateStr);
+        const offset = (dt.getDay() + 6) % 7; // Mon=0..Sun=6
+        const mon = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - offset);
+        return formatLocalDate(mon);
+      }
+
+      function formatWeekLabel(dateStr, todayStr) {
+        const monStr = getMondayOfWeek(dateStr);
+        const todayMon = getMondayOfWeek(todayStr);
+        if (monStr === todayMon) return '本周';
+        const mon = parseLocalDate(monStr);
+        const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+        return `${mon.getMonth() + 1}.${mon.getDate()} – ${sun.getMonth() + 1}.${sun.getDate()}`;
+      }
+
+      function createBoundaryRow(kind, labelText, afterGap = false) {
+        const row = document.createElement('div');
+        row.className = `boundary-row is-${kind}${afterGap ? ' after-gap' : ''}`;
+        const label = document.createElement('span');
+        label.className = 'boundary-label';
+        label.textContent = labelText;
+        row.append(label);
+        return row;
+      }
+
+      function mediaUrl(name, size = 'thumb') {
+        return `/api/media?name=${encodeURIComponent(name)}&size=${encodeURIComponent(size)}`;
+      }
+
+      function initCalendarMonth() {
+        const dt = parseLocalDate(uiState.data.today || formatLocalDate(new Date()));
+        uiState.calYear = dt.getFullYear();
+        uiState.calMonth = dt.getMonth();
+      }
+
+      async function apiFetch(path, options = {}) {
+        if (window.sidecar && typeof window.sidecar.fetch === 'function') {
+          const res = await window.sidecar.fetch(path, options);
+          if (!res.ok) {
+            const errText = await res.text();
+            let msg = errText || `HTTP ${res.status}`;
+            try {
+              const parsed = JSON.parse(errText);
+              if (parsed && parsed.error) msg = parsed.error;
+            } catch (_) {}
+            const err = new Error(msg);
+            err.status = res.status;
+            throw err;
+          }
+          return res.json();
+        }
+        const headers = new Headers(options.headers || {});
+        headers.set('Content-Type', 'application/json');
+        if (window.__SIDECAR_TOKEN__) {
+          headers.set('X-Sidecar-Token', window.__SIDECAR_TOKEN__);
+        }
+        const res = await fetch(path, { ...options, headers });
+        if (!res.ok) {
+          const errText = await res.text();
+          let msg = errText || `HTTP ${res.status}`;
+          try {
+            const parsed = JSON.parse(errText);
+            if (parsed && parsed.error) msg = parsed.error;
+          } catch (_) {}
+          const err = new Error(msg);
+          err.status = res.status;
+          throw err;
+        }
+        return res.json();
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function renderFormattedText(text) {
+        const raw = String(text || '');
+        const tokenRe = /([（(][^）)]*[）)])/g;
+        let out = '';
+        let lastIdx = 0;
+        let match;
+        while ((match = tokenRe.exec(raw)) !== null) {
+          if (match.index > lastIdx) {
+            out += escapeHtml(raw.slice(lastIdx, match.index));
+          }
+          out += `<span class="item-note">${escapeHtml(match[1])}</span>`;
+          lastIdx = tokenRe.lastIndex;
+        }
+        if (lastIdx < raw.length) {
+          out += escapeHtml(raw.slice(lastIdx));
+        }
+        return out;
+      }
+
+      function checkViewportMode() {
+        const w = canvas.getBoundingClientRect().width || window.innerWidth;
+        const narrow = w < NARROW_BREAKPOINT;
+        uiState.isNarrow = narrow;
+        canvas.classList.toggle('is-narrow', narrow);
+      }
+
+      function getAllRenderDays() {
+        const query = uiState.searchQuery.trim().toLowerCase();
+        const onlyStar = uiState.onlyHighlight;
+        const today = uiState.data.today;
+        const rawDays = uiState.data.days || [];
+
+        const map = new Map();
+        for (const day of rawDays) {
+          const items = day.items.filter((item) => {
+            if (onlyStar && !item.highlighted) return false;
+            if (query) {
+              const hay = `${item.text || ''} ${(item.photos || []).join(' ')}`.toLowerCase();
+              if (!hay.includes(query)) return false;
+            }
+            return true;
+          });
+          if (items.length > 0 || (day.date === uiState.composerDate && !query && !onlyStar)) {
+            map.set(day.date, { ...day, items });
+          }
+        }
+
+        if (!map.has(today) && !query && !onlyStar) {
+          map.set(today, {
+            date: today,
+            weekday: uiState.data.todayWeekday || '',
+            items: []
+          });
+        }
+
+        if (uiState.composerDate && !map.has(uiState.composerDate)) {
+          const dt = parseLocalDate(uiState.composerDate);
+          const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+          map.set(uiState.composerDate, {
+            date: uiState.composerDate,
+            weekday: weekdays[dt.getDay()],
+            items: []
+          });
+        }
+
+        return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+      }
+
+      function updateFilterPill() {
+        const parts = [];
+        if (uiState.onlyHighlight) parts.push('仅看高光 ★');
+        if (uiState.searchQuery.trim()) parts.push(`“${uiState.searchQuery.trim()}”`);
+        if (parts.length > 0) {
+          filterPillText.textContent = `筛选：${parts.join(' · ')}`;
+          filterPillBar.classList.add('visible');
+        } else {
+          filterPillBar.classList.remove('visible');
+        }
+      }
+
+      /**
+       * Compress oversized browser-decodable images before base64 upload; pass HEIC/GIF/unknown raw to server.
+       */
+      function prepareImagePayload(file) {
+        return new Promise((resolve, reject) => {
+          if (!file) {
+            reject(new Error('未选到有效图片文件'));
+            return;
+          }
+          if (file.size === 0) {
+            reject(new Error('读取到空文件（可能是尚未从 iCloud 下载到本机），请先在「照片」App 中双击打开加载原图，再直接拖入或复制粘贴到这里。'));
+            return;
+          }
+
+          const makeThumbFromImage = (img) => {
+            try {
+              const maxThumb = 360;
+              let tw = img.width;
+              let th = img.height;
+              if (!tw || !th) return '';
+              if (tw > maxThumb || th > maxThumb) {
+                const tr = Math.min(maxThumb / tw, maxThumb / th);
+                tw = Math.max(1, Math.round(tw * tr));
+                th = Math.max(1, Math.round(th * tr));
+              }
+              const tc = document.createElement('canvas');
+              tc.width = tw;
+              tc.height = th;
+              tc.getContext('2d').drawImage(img, 0, 0, tw, th);
+              return tc.toDataURL('image/jpeg', 0.78);
+            } catch (_) {
+              return '';
+            }
+          };
+
+          const readAsRawDataUrl = (thumbBase64 = '') => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const res = String(reader.result || '');
+              if (!res || res === 'data:' || res.endsWith('base64,')) {
+                reject(new Error('未能读取照片内容（若为 iCloud 照片，请先在「照片」App 打开加载原图后再拖入或粘贴）。'));
+                return;
+              }
+              resolve({ filename: file.name || 'photo.jpg', dataBase64: res, thumbBase64 });
+            };
+            reader.onerror = () => {
+              reject(new Error('无法读取该照片（若为 iCloud 仅云端照片，请先在「照片」App 中打开下载后再拖入或粘贴）。'));
+            };
+            reader.readAsDataURL(file);
+          };
+
+          const lower = (file.name || '').toLowerCase();
+          const isHeicOrGif = /\.(heic|heif|gif)$/i.test(lower) || /heic|heif|gif/i.test(file.type || '');
+          if (isHeicOrGif) {
+            readAsRawDataUrl('');
+            return;
+          }
+
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            const thumbBase64 = makeThumbFromImage(img);
+            const maxSide = 2200;
+            let { width, height } = img;
+            if (width <= maxSide && height <= maxSide && file.size <= 1.8 * 1024 * 1024) {
+              readAsRawDataUrl(thumbBase64);
+              return;
+            }
+            if (width > maxSide || height > maxSide) {
+              const ratio = Math.min(maxSide / width, maxSide / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const c = document.createElement('canvas');
+            c.width = width;
+            c.height = height;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            const outMime = /png/i.test(file.type || '') && file.size < 900 * 1024 ? 'image/png' : 'image/jpeg';
+            const dataUrl = c.toDataURL(outMime, 0.88);
+            const outName = outMime === 'image/png' ? 'photo.png' : 'photo.jpg';
+            resolve({ filename: outName, dataBase64: dataUrl, thumbBase64 });
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            readAsRawDataUrl('');
+          };
+          img.src = url;
+        });
+      }
+
+      function buildComposerEl(date, initialText = '', initialPhotos = [], initialStar = false, onSave, onCancel) {
+        const wrap = document.createElement('div');
+        wrap.className = 'inline-composer-wrap';
+
+        const box = document.createElement('div');
+        box.className = 'inline-composer';
+
+        const ta = document.createElement('textarea');
+        ta.className = 'composer-textarea';
+        ta.placeholder = `记下 ${formatDisplayDate(date)} 的事，或直接粘贴/拖入纪念照片…`;
+        ta.value = initialText;
+
+        const photosPreview = document.createElement('div');
+        photosPreview.className = 'composer-photos';
+
+        const statusLine = document.createElement('div');
+        statusLine.className = 'composer-status';
+        statusLine.style.display = 'none';
+
+        const fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.accept = 'image/*';
+        fileInput.multiple = true;
+        fileInput.style.display = 'none';
+
+        const currentPhotos = [...(initialPhotos || [])];
+        let uploadingCount = 0;
+
+        function renderPhotoPreviews() {
+          photosPreview.innerHTML = '';
+          photosPreview.style.display = currentPhotos.length > 0 ? 'flex' : 'none';
+          currentPhotos.forEach((pName, idx) => {
+            const tile = document.createElement('div');
+            tile.className = 'composer-thumb-wrap';
+            const img = document.createElement('img');
+            img.src = mediaUrl(pName, 'thumb');
+            img.alt = pName;
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'composer-thumb-del';
+            del.title = '移除图片';
+            del.textContent = '×';
+            del.addEventListener('click', () => {
+              currentPhotos.splice(idx, 1);
+              renderPhotoPreviews();
+              scheduleDrawVine();
+            });
+            tile.append(img, del);
+            photosPreview.append(tile);
+          });
+        }
+
+        async function uploadFiles(fileList, fromPicker = false) {
+          const candidates = Array.from(fileList || []).filter((f) => {
+            if (!f) return false;
+            if (fromPicker) {
+              return !(f.type && /^(video|audio)\//i.test(f.type));
+            }
+            return (f.type && f.type.startsWith('image/')) ||
+              /\.(heic|heif|jpg|jpeg|png|webp|gif)$/i.test(f.name || '');
+          });
+          if (candidates.length === 0) return;
+
+          if (!uiState.data?.capabilities?.photos) {
+            statusLine.className = 'composer-status is-error';
+            statusLine.style.display = 'block';
+            statusLine.textContent = '后台服务尚未重启至支持照片的新版本，请在插件设置页将「时光藤」关闭再重新开启后重试。';
+            return;
+          }
+
+          uploadingCount += candidates.length;
+          let lastError = '';
+          saveBtn.disabled = true;
+          statusLine.className = 'composer-status';
+          statusLine.style.display = 'block';
+          statusLine.textContent = `正在导入 ${uploadingCount} 张照片…`;
+
+          for (const file of candidates) {
+            try {
+              const payload = await prepareImagePayload(file);
+              const res = await apiFetch('/api/media/upload', {
+                method: 'POST',
+                body: JSON.stringify({
+                  date,
+                  filename: payload.filename,
+                  dataBase64: payload.dataBase64,
+                  thumbBase64: payload.thumbBase64 || ''
+                })
+              });
+              if (res && res.name) {
+                currentPhotos.push(res.name);
+                renderPhotoPreviews();
+              }
+            } catch (err) {
+              if (err && err.status === 404) {
+                lastError = '后台服务尚未重启至最新版本，请在插件设置页将「时光藤」关闭再重新开启后重试。';
+              } else {
+                lastError = `上传失败：${err.message}`;
+              }
+            } finally {
+              uploadingCount = Math.max(0, uploadingCount - 1);
+            }
+          }
+
+          if (uploadingCount === 0) {
+            saveBtn.disabled = false;
+            if (lastError) {
+              statusLine.className = 'composer-status is-error';
+              statusLine.style.display = 'block';
+              statusLine.textContent = lastError;
+            } else {
+              statusLine.style.display = 'none';
+            }
+            scheduleDrawVine();
+          }
+        }
+
+        const footer = document.createElement('div');
+        footer.className = 'composer-footer';
+
+        const hint = document.createElement('span');
+        hint.className = 'composer-hint';
+        hint.textContent = 'Enter 保存 · 可贴图';
+
+        const btns = document.createElement('div');
+        btns.className = 'composer-btns';
+
+        const imgBtn = document.createElement('button');
+        imgBtn.type = 'button';
+        imgBtn.className = 'btn-ghost';
+        imgBtn.title = '添加照片（也可直接粘贴或拖拽）';
+        imgBtn.textContent = '图';
+        imgBtn.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', () => {
+          uploadFiles(fileInput.files, true);
+          fileInput.value = '';
+        });
+
+        let isStar = initialStar;
+        const starBtn = document.createElement('button');
+        starBtn.type = 'button';
+        starBtn.className = `btn-ghost${isStar ? ' is-star-active' : ''}`;
+        starBtn.textContent = '★';
+        starBtn.title = '设为高光';
+        starBtn.addEventListener('click', () => {
+          isStar = !isStar;
+          starBtn.classList.toggle('is-star-active', isStar);
+        });
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn-ghost';
+        cancelBtn.textContent = '取消';
+        cancelBtn.addEventListener('click', onCancel);
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'btn-sage';
+        saveBtn.textContent = '记下';
+
+        const submit = async () => {
+          if (uploadingCount > 0) return;
+          const val = ta.value.trim();
+          if (!val && currentPhotos.length === 0) {
+            ta.focus();
+            return;
+          }
+          saveBtn.disabled = true;
+          try {
+            await onSave(val, [...currentPhotos], isStar);
+          } finally {
+            saveBtn.disabled = false;
+          }
+        };
+
+        saveBtn.addEventListener('click', submit);
+        ta.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            submit();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            onCancel();
+          }
+        });
+        ta.addEventListener('input', () => {
+          ta.style.height = 'auto';
+          ta.style.height = `${Math.max(44, ta.scrollHeight)}px`;
+        });
+        ta.addEventListener('paste', (e) => {
+          const items = e.clipboardData?.items;
+          if (!items) return;
+          const pastedImages = [];
+          for (const it of items) {
+            if (it.kind === 'file' && it.type.startsWith('image/')) {
+              const f = it.getAsFile();
+              if (f) pastedImages.push(f);
+            }
+          }
+          if (pastedImages.length > 0) {
+            e.preventDefault();
+            uploadFiles(pastedImages);
+          }
+        });
+
+        box.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          box.classList.add('is-dragover');
+        });
+        box.addEventListener('dragleave', () => box.classList.remove('is-dragover'));
+        box.addEventListener('drop', (e) => {
+          e.preventDefault();
+          box.classList.remove('is-dragover');
+          if (e.dataTransfer?.files?.length) {
+            uploadFiles(e.dataTransfer.files);
+          }
+        });
+
+        renderPhotoPreviews();
+        btns.append(imgBtn, starBtn, cancelBtn, saveBtn);
+        footer.append(hint, btns);
+        box.append(ta, photosPreview, statusLine, fileInput, footer);
+        wrap.append(box);
+
+        requestAnimationFrame(() => {
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        });
+
+        return wrap;
+      }
+
+      function openLightbox(galleryIndex) {
+        if (galleryIndex < 0 || galleryIndex >= uiState.lightboxGallery.length) return;
+        uiState.lightboxIndex = galleryIndex;
+        const entry = uiState.lightboxGallery[galleryIndex];
+        lbImage.src = mediaUrl(entry.name, 'full');
+        lbMeta.textContent = `${entry.date} ${entry.weekday || ''} · ${galleryIndex + 1} / ${uiState.lightboxGallery.length}`;
+        lbText.textContent = entry.text || '';
+        lbPrevBtn.classList.toggle('hidden', uiState.lightboxGallery.length <= 1);
+        lbNextBtn.classList.toggle('hidden', uiState.lightboxGallery.length <= 1);
+        lightboxBackdrop.classList.add('open');
+      }
+
+      function closeLightbox() {
+        lightboxBackdrop.classList.remove('open');
+        lbImage.removeAttribute('src');
+        uiState.lightboxIndex = -1;
+      }
+
+      function stepLightbox(delta) {
+        if (!lightboxBackdrop.classList.contains('open') || uiState.lightboxGallery.length <= 1) return;
+        const total = uiState.lightboxGallery.length;
+        const nextIdx = (uiState.lightboxIndex + delta + total) % total;
+        openLightbox(nextIdx);
+      }
+
+      lbCloseBtn.addEventListener('click', closeLightbox);
+      lbPrevBtn.addEventListener('click', (e) => { e.stopPropagation(); stepLightbox(-1); });
+      lbNextBtn.addEventListener('click', (e) => { e.stopPropagation(); stepLightbox(1); });
+      lightboxBackdrop.addEventListener('click', (e) => {
+        if (e.target === lightboxBackdrop) closeLightbox();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (!lightboxBackdrop.classList.contains('open')) return;
+        if (e.key === 'Escape') closeLightbox();
+        else if (e.key === 'ArrowLeft') stepLightbox(-1);
+        else if (e.key === 'ArrowRight') stepLightbox(1);
+      });
+
+      function createThumbButton(photoName, clsName, galleryEntry) {
+        const idx = uiState.lightboxGallery.length;
+        uiState.lightboxGallery.push(galleryEntry);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `thumb-btn ${clsName}`;
+        btn.title = '点击放大查看';
+        const img = document.createElement('img');
+        img.src = mediaUrl(photoName, 'thumb');
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.alt = galleryEntry.text || `${galleryEntry.date} 纪念照片`;
+        btn.append(img);
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openLightbox(idx);
+        });
+        return btn;
+      }
+
+      function expandOlderDays() {
+        const prevHeight = document.documentElement.scrollHeight;
+        const prevScrollY = window.scrollY;
+        uiState.visibleDayCount += LOAD_MORE_STEP;
+        renderTimeline();
+        const delta = document.documentElement.scrollHeight - prevHeight;
+        if (delta > 0) {
+          window.scrollTo(0, prevScrollY + delta);
+        }
+      }
+
+      function setupOlderObserver(sentinelEl) {
+        if (uiState.olderObserver) {
+          uiState.olderObserver.disconnect();
+          uiState.olderObserver = null;
+        }
+        if (!sentinelEl || typeof IntersectionObserver === 'undefined') return;
+        uiState.olderObserver = new IntersectionObserver(
+          (entries) => {
+            if (!uiState.initialCentered) return;
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                expandOlderDays();
+                break;
+              }
+            }
+          },
+          { rootMargin: '220px 0px' }
+        );
+        uiState.olderObserver.observe(sentinelEl);
+      }
+
+      function renderTimeline() {
+        checkViewportMode();
+        updateFilterPill();
+
+        const allDays = getAllRenderDays();
+        const today = uiState.data.today;
+        const isFiltered = Boolean(uiState.searchQuery.trim() || uiState.onlyHighlight);
+
+        let days = allDays;
+        let olderCount = 0;
+        if (!isFiltered && allDays.length > uiState.visibleDayCount) {
+          olderCount = allDays.length - uiState.visibleDayCount;
+          days = allDays.slice(olderCount);
+        }
+
+        stream.innerHTML = '';
+        uiState.lightboxGallery = [];
+
+        if (uiState.olderObserver) {
+          uiState.olderObserver.disconnect();
+          uiState.olderObserver = null;
+        }
+
+        if (days.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-filter-state';
+          empty.textContent = '没有找到符合当前筛选条件的记录';
+          stream.append(empty);
+          scheduleDrawVine();
+          renderCalendar();
+          return;
+        }
+
+        let olderSentinel = null;
+        if (olderCount > 0) {
+          const loadBar = document.createElement('div');
+          loadBar.className = 'load-older-bar';
+          const loadBtn = document.createElement('button');
+          loadBtn.type = 'button';
+          loadBtn.className = 'load-older-btn';
+          loadBtn.textContent = `向上展开更早时光 · 还有 ${olderCount} 天`;
+          loadBtn.addEventListener('click', expandOlderDays);
+          loadBar.append(loadBtn);
+          stream.append(loadBar);
+          olderSentinel = loadBar;
+        } else {
+          const originCap = document.createElement('div');
+          originCap.className = 'vine-origin-cap';
+          originCap.textContent = '溯往';
+          stream.append(originCap);
+        }
+
+        let globalBranchParity = 0;
+
+        days.forEach((day, idx) => {
+          if (!isFiltered && idx > 0) {
+            const prevDay = days[idx - 1];
+            const gap = diffDays(prevDay.date, day.date);
+            const monthChanged = prevDay.date.slice(0, 7) !== day.date.slice(0, 7);
+            const weekChanged = getMondayOfWeek(prevDay.date) !== getMondayOfWeek(day.date);
+            const hasBoundary = monthChanged || weekChanged;
+
+            if (gap > 1) {
+              const gapEl = createGapRow(prevDay.date, day.date, gap - 1);
+              if (hasBoundary) gapEl.classList.add('before-boundary');
+              stream.append(gapEl);
+            }
+
+            if (monthChanged) {
+              const [my, mm] = day.date.split('-').map(Number);
+              stream.append(createBoundaryRow('month', `${my} · ${mm}月`, gap > 1));
+            } else if (weekChanged) {
+              stream.append(createBoundaryRow('week', formatWeekLabel(day.date, today), gap > 1));
+            }
+          }
+
+          const isToday = day.date === today;
+          const group = document.createElement('section');
+          group.className = `day-group${isToday ? ' is-today' : ''}`;
+          group.dataset.date = day.date;
+
+          const headerRow = document.createElement('div');
+          headerRow.className = 'day-header-row';
+
+          const dateLeft = document.createElement('div');
+          dateLeft.className = 'day-date-left';
+          const prevYear = idx > 0 ? days[idx - 1].date.slice(0, 4) : null;
+          const year = day.date.slice(0, 4);
+          if (idx === 0 || year !== prevYear) {
+            const ySpan = document.createElement('span');
+            ySpan.className = 'day-year-tag';
+            ySpan.textContent = year;
+            dateLeft.append(ySpan);
+          }
+          const mdSpan = document.createElement('span');
+          mdSpan.textContent = isToday ? `今日 · ${formatDisplayDate(day.date)}` : formatDisplayDate(day.date);
+          dateLeft.append(mdSpan);
+
+          const nodeAnchor = document.createElement('div');
+          nodeAnchor.className = 'node-anchor vine-waypoint';
+          nodeAnchor.dataset.waypointType = isToday ? 'today' : 'day';
+          nodeAnchor.dataset.date = day.date;
+          if (isToday) {
+            const halo = document.createElement('div');
+            halo.className = 'today-halo';
+            nodeAnchor.append(halo);
+          }
+          const core = document.createElement('div');
+          core.className = 'node-core';
+          nodeAnchor.append(core);
+
+          const metaRight = document.createElement('div');
+          metaRight.className = 'day-meta-right';
+
+          if (isToday) {
+            const badge = document.createElement('span');
+            badge.className = 'today-badge';
+            badge.textContent = day.weekday || '今日';
+            metaRight.append(badge);
+          } else {
+            const wd = document.createElement('span');
+            wd.className = 'day-weekday';
+            wd.textContent = day.weekday || '';
+            metaRight.append(wd);
+          }
+
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = 'day-add-btn';
+          addBtn.title = `在 ${day.date} 记一件事`;
+          addBtn.textContent = '+';
+          addBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            uiState.composerDate = uiState.composerDate === day.date ? null : day.date;
+            uiState.editingKey = null;
+            renderTimeline();
+          });
+          metaRight.append(addBtn);
+
+          if (day.items.length > 0) {
+            const cnt = document.createElement('span');
+            cnt.className = 'day-count-hint';
+            cnt.textContent = `${day.items.length} 件事`;
+            metaRight.append(cnt);
+          }
+
+          if (uiState.isNarrow) {
+            headerRow.append(nodeAnchor, dateLeft, metaRight);
+          } else {
+            headerRow.append(dateLeft, nodeAnchor, metaRight);
+          }
+          group.append(headerRow);
+
+          if (day.items.length > 0) {
+            const grid = document.createElement('div');
+            grid.className = 'items-grid';
+
+            day.items.forEach((item) => {
+              const side = globalBranchParity % 2 === 0 ? 'left' : 'right';
+              globalBranchParity++;
+
+              const slot = document.createElement('div');
+              slot.className = `branch-slot side-${side}`;
+
+              const key = `${day.date}::${item.id}`;
+              if (uiState.editingKey === key) {
+                const editBox = buildComposerEl(
+                  day.date,
+                  item.text,
+                  item.photos || [],
+                  item.highlighted,
+                  async (newText, newPhotos, newStar) => {
+                    await mutateAndApply('/api/item/update', {
+                      date: day.date,
+                      itemId: item.id,
+                      text: newText,
+                      photos: newPhotos,
+                      highlighted: newStar
+                    });
+                    uiState.editingKey = null;
+                  },
+                  () => {
+                    uiState.editingKey = null;
+                    renderTimeline();
+                  }
+                );
+                editBox.style.marginTop = '0';
+                editBox.style.width = '100%';
+                slot.append(editBox);
+              } else {
+                const photos = item.photos || [];
+                const isPhotoOnly = !item.text && photos.length > 0;
+
+                const card = document.createElement('article');
+                card.className =
+                  `item-card` +
+                  `${item.highlighted ? ' is-highlighted' : ''}` +
+                  `${isPhotoOnly ? ' is-photo-only' : ''}` +
+                  `${uiState.newlyAddedIds.has(item.id) ? ' is-new' : ''}`;
+                card.dataset.side = uiState.isNarrow ? 'right' : side;
+                card.dataset.highlighted = item.highlighted ? '1' : '0';
+
+                if (isPhotoOnly) {
+                  if (item.highlighted) {
+                    const pStar = document.createElement('span');
+                    pStar.className = 'photo-star-badge';
+                    pStar.title = '高光时刻';
+                    pStar.textContent = '★';
+                    card.append(pStar);
+                  }
+                  if (photos.length === 1) {
+                    card.append(
+                      createThumbButton(photos[0], 'thumb-solo', {
+                        name: photos[0],
+                        date: day.date,
+                        weekday: day.weekday,
+                        text: ''
+                      })
+                    );
+                  } else {
+                    const pGrid = document.createElement('div');
+                    pGrid.className = 'thumb-solo-grid';
+                    photos.forEach((pName) => {
+                      pGrid.append(
+                        createThumbButton(pName, 'thumb-solo-tile', {
+                          name: pName,
+                          date: day.date,
+                          weekday: day.weekday,
+                          text: ''
+                        })
+                      );
+                    });
+                    card.append(pGrid);
+                  }
+                } else if (photos.length === 1) {
+                  const row = document.createElement('div');
+                  row.className = 'item-inline-row';
+                  const body = document.createElement('div');
+                  body.className = 'item-body';
+                  const starHtml = item.highlighted ? '<span class="item-star-mark" title="高光时刻">★</span>' : '';
+                  body.innerHTML = `${starHtml}${renderFormattedText(item.text)}`;
+                  const thumb = createThumbButton(photos[0], 'thumb-inline-single', {
+                    name: photos[0],
+                    date: day.date,
+                    weekday: day.weekday,
+                    text: item.text
+                  });
+                  row.append(body, thumb);
+                  card.append(row);
+                } else {
+                  const body = document.createElement('div');
+                  body.className = 'item-body';
+                  const starHtml = item.highlighted ? '<span class="item-star-mark" title="高光时刻">★</span>' : '';
+                  body.innerHTML = `${starHtml}${renderFormattedText(item.text)}`;
+                  card.append(body);
+
+                  if (photos.length > 1) {
+                    const strip = document.createElement('div');
+                    strip.className = 'thumb-strip';
+                    photos.forEach((pName) => {
+                      strip.append(
+                        createThumbButton(pName, 'thumb-inline-multi', {
+                          name: pName,
+                          date: day.date,
+                          weekday: day.weekday,
+                          text: item.text
+                        })
+                      );
+                    });
+                    card.append(strip);
+                  }
+                }
+
+                const actions = document.createElement('div');
+                actions.className = 'item-actions';
+
+                const starBtn = document.createElement('button');
+                starBtn.type = 'button';
+                starBtn.className = `item-act-btn${item.highlighted ? ' is-star-on' : ''}`;
+                starBtn.title = item.highlighted ? '取消高光' : '设为高光';
+                starBtn.textContent = item.highlighted ? '★' : '☆';
+                starBtn.addEventListener('click', async () => {
+                  await mutateAndApply('/api/item/update', {
+                    date: day.date,
+                    itemId: item.id,
+                    highlighted: !item.highlighted
+                  });
+                });
+
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'item-act-btn';
+                editBtn.title = '编辑';
+                editBtn.textContent = '✎';
+                editBtn.addEventListener('click', () => {
+                  uiState.editingKey = key;
+                  uiState.composerDate = null;
+                  renderTimeline();
+                });
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'item-act-btn is-danger';
+                delBtn.title = '删除';
+                delBtn.textContent = '×';
+                delBtn.addEventListener('click', async () => {
+                  const res = await mutateAndApply('/api/item/delete', {
+                    date: day.date,
+                    itemId: item.id
+                  });
+                  if (res && res.deleted) {
+                    showUndoToast(res.deleted);
+                  }
+                });
+
+                actions.append(starBtn, editBtn, delBtn);
+                card.append(actions);
+                slot.append(card);
+              }
+
+              grid.append(slot);
+            });
+
+            group.append(grid);
+          }
+
+          if (uiState.composerDate === day.date) {
+            const composer = buildComposerEl(
+              day.date,
+              '',
+              [],
+              false,
+              async (text, photos, highlighted) => {
+                const res = await mutateAndApply('/api/item/add', {
+                  date: day.date,
+                  text,
+                  photos,
+                  highlighted
+                });
+                if (res && res.createdItemId) {
+                  uiState.newlyAddedIds.add(res.createdItemId);
+                }
+                uiState.composerDate = null;
+              },
+              () => {
+                uiState.composerDate = null;
+                renderTimeline();
+              }
+            );
+            group.append(composer);
+          } else if (isToday && !isFiltered) {
+            if (day.items.length === 0) {
+              const pWrap = document.createElement('div');
+              pWrap.className = 'today-prompt-wrap';
+              const promptBtn = document.createElement('button');
+              promptBtn.type = 'button';
+              promptBtn.className = 'today-empty-prompt';
+              promptBtn.innerHTML = '<span>✦</span><span>今日待点亮 · 记下完成的事或贴一张照片</span>';
+              promptBtn.addEventListener('click', () => {
+                uiState.composerDate = day.date;
+                uiState.editingKey = null;
+                renderTimeline();
+              });
+              pWrap.append(promptBtn);
+              group.append(pWrap);
+            } else {
+              const qWrap = document.createElement('div');
+              qWrap.className = 'today-quiet-add';
+              const qBtn = document.createElement('button');
+              qBtn.type = 'button';
+              qBtn.className = 'today-twig-btn';
+              qBtn.textContent = '+ 记一件';
+              qBtn.addEventListener('click', () => {
+                uiState.composerDate = day.date;
+                uiState.editingKey = null;
+                renderTimeline();
+              });
+              qWrap.append(qBtn);
+              group.append(qWrap);
+            }
+          }
+
+          stream.append(group);
+        });
+
+        scheduleDrawVine(() => {
+          updateScrollSpy();
+          uiState.newlyAddedIds.clear();
+          if (olderSentinel) setupOlderObserver(olderSentinel);
+        });
+        renderCalendar();
+      }
+
+      function createGapRow(dateA, dateB, missedCount) {
+        const gapKey = `${dateA}_${dateB}`;
+        const row = document.createElement('div');
+        row.className = 'gap-row';
+
+        const anchor = document.createElement('div');
+        anchor.className = 'gap-anchor vine-waypoint';
+        anchor.dataset.waypointType = 'gap';
+
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'gap-pill';
+        pill.textContent = `间隔 ${missedCount} 天`;
+        pill.title = '点击查看或补录中间日期';
+        pill.addEventListener('click', (e) => {
+          e.stopPropagation();
+          uiState.openGapKey = uiState.openGapKey === gapKey ? null : gapKey;
+          renderTimeline();
+        });
+
+        row.append(anchor, pill);
+
+        if (uiState.openGapKey === gapKey) {
+          const pop = document.createElement('div');
+          pop.className = 'gap-popover';
+          pop.addEventListener('click', (e) => e.stopPropagation());
+
+          const title = document.createElement('div');
+          title.className = 'gap-popover-title';
+          title.textContent = '选择一天补录记录';
+          pop.append(title);
+
+          const skipped = getSkippedDates(dateA, dateB);
+          skipped.forEach((d) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'gap-date-btn';
+            btn.innerHTML = `<span>${d.label} ${d.weekday}</span><span>+ 补录</span>`;
+            btn.addEventListener('click', () => {
+              uiState.openGapKey = null;
+              uiState.composerDate = d.date;
+              uiState.editingKey = null;
+              renderTimeline();
+              requestAnimationFrame(() => scrollToDate(d.date));
+            });
+            pop.append(btn);
+          });
+
+          row.append(pop);
+        }
+
+        return row;
+      }
+
+      function svgEl(tag, attrs = {}) {
+        const el = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          el.setAttribute(k, String(v));
+        }
+        return el;
+      }
+
+      function cubicXAtY(seg, targetY) {
+        let lo = 0;
+        let hi = 1;
+        for (let i = 0; i < 16; i++) {
+          const mid = (lo + hi) * 0.5;
+          const mt = 1 - mid;
+          const y =
+            mt * mt * mt * seg.y0 +
+            3 * mt * mt * mid * seg.cy0 +
+            3 * mt * mid * mid * seg.cy1 +
+            mid * mid * mid * seg.y1;
+          if (y < targetY) lo = mid;
+          else hi = mid;
+        }
+        const t = (lo + hi) * 0.5;
+        const mt = 1 - t;
+        return (
+          mt * mt * mt * seg.x0 +
+          3 * mt * mt * t * seg.cx0 +
+          3 * mt * t * t * seg.cx1 +
+          t * t * t * seg.x1
+        );
+      }
+
+      function getVineXAtY(y, fallbackX) {
+        for (const seg of uiState.vineSegments) {
+          if (y >= seg.y0 && y <= seg.y1) {
+            return cubicXAtY(seg, y);
+          }
+        }
+        return fallbackX;
+      }
+
+      function scheduleDrawVine(afterFn) {
+        if (uiState.vineRafId) {
+          cancelAnimationFrame(uiState.vineRafId);
+        }
+        uiState.vineRafId = requestAnimationFrame(() => {
+          uiState.vineRafId = null;
+          drawVine();
+          if (typeof afterFn === 'function') afterFn();
+        });
+      }
+
+      function drawVine() {
+        const canvasRect = canvas.getBoundingClientRect();
+        if (!canvasRect.width) return;
+
+        svg.innerHTML = '';
+        svg.setAttribute('viewBox', `0 0 ${canvasRect.width} ${canvas.scrollHeight}`);
+
+        const defs = svgEl('defs');
+        const grad = svgEl('linearGradient', {
+          id: 'vine-top-fade',
+          x1: '0', y1: '0', x2: '0', y2: '1'
+        });
+        grad.append(
+          svgEl('stop', { offset: '0%', 'stop-color': '#6C8569', 'stop-opacity': '0' }),
+          svgEl('stop', { offset: '100%', 'stop-color': '#6C8569', 'stop-opacity': '0.78' })
+        );
+        defs.append(grad);
+        svg.append(defs);
+
+        const waypoints = Array.from(stream.querySelectorAll('.vine-waypoint')).map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            x: r.left - canvasRect.left + r.width / 2,
+            y: r.top - canvasRect.top + r.height / 2,
+            type: el.dataset.waypointType || 'day'
+          };
+        });
+
+        uiState.vineSegments = [];
+        if (waypoints.length === 0) return;
+
+        const first = waypoints[0];
+        const stemDefaultX = first.x;
+
+        const topStartY = Math.max(18, first.y - 26);
+        svg.append(
+          svgEl('path', {
+            d: `M ${first.x.toFixed(1)} ${topStartY.toFixed(1)} C ${(first.x - 2).toFixed(1)} ${(topStartY + 9).toFixed(1)}, ${(first.x + 1.5).toFixed(1)} ${(first.y - 8).toFixed(1)}, ${first.x.toFixed(1)} ${first.y.toFixed(1)}`,
+            fill: 'none',
+            stroke: 'url(#vine-top-fade)',
+            'stroke-width': '1.8',
+            'stroke-linecap': 'round'
+          })
+        );
+
+        for (let i = 0; i < waypoints.length - 1; i++) {
+          const p0 = waypoints[i];
+          const p1 = waypoints[i + 1];
+          const dy = p1.y - p0.y;
+          if (dy <= 0) continue;
+
+          const isDashed = p0.type === 'gap' || p1.type === 'gap';
+          const swayMag = uiState.isNarrow ? 1.4 : 4.2;
+          const dir = i % 2 === 0 ? 1 : -1;
+          const sway = isDashed ? swayMag * 0.45 * dir : swayMag * dir;
+
+          const seg = {
+            x0: p0.x,
+            y0: p0.y,
+            cx0: p0.x + sway,
+            cy0: p0.y + dy * 0.36,
+            cx1: p1.x - sway,
+            cy1: p0.y + dy * 0.64,
+            x1: p1.x,
+            y1: p1.y
+          };
+          uiState.vineSegments.push(seg);
+
+          const d = `M ${seg.x0.toFixed(1)} ${seg.y0.toFixed(1)} C ${seg.cx0.toFixed(1)} ${seg.cy0.toFixed(1)}, ${seg.cx1.toFixed(1)} ${seg.cy1.toFixed(1)}, ${seg.x1.toFixed(1)} ${seg.y1.toFixed(1)}`;
+          const path = svgEl('path', {
+            d,
+            fill: 'none',
+            stroke: isDashed ? '#97AB94' : '#6C8569',
+            'stroke-opacity': isDashed ? '0.62' : '0.78',
+            'stroke-width': isDashed ? '1.35' : '1.9',
+            'stroke-linecap': 'round'
+          });
+          if (isDashed) {
+            path.setAttribute('stroke-dasharray', '3.5 5.5');
+          }
+          svg.append(path);
+        }
+
+        const lastWp = waypoints[waypoints.length - 1];
+        if (lastWp.type === 'today') {
+          const todayGroup = stream.querySelector('.day-group.is-today');
+          if (todayGroup) {
+            const bottomY = todayGroup.getBoundingClientRect().bottom - canvasRect.top - 18;
+            if (bottomY > lastWp.y + 18) {
+              const tailSeg = {
+                x0: lastWp.x,
+                y0: lastWp.y,
+                cx0: lastWp.x + 2,
+                cy0: lastWp.y + (bottomY - lastWp.y) * 0.4,
+                cx1: lastWp.x - 2,
+                cy1: lastWp.y + (bottomY - lastWp.y) * 0.75,
+                x1: lastWp.x,
+                y1: bottomY
+              };
+              uiState.vineSegments.push(tailSeg);
+              svg.append(
+                svgEl('path', {
+                  d: `M ${tailSeg.x0.toFixed(1)} ${tailSeg.y0.toFixed(1)} C ${tailSeg.cx0.toFixed(1)} ${tailSeg.cy0.toFixed(1)}, ${tailSeg.cx1.toFixed(1)} ${tailSeg.cy1.toFixed(1)}, ${tailSeg.x1.toFixed(1)} ${tailSeg.y1.toFixed(1)}`,
+                  fill: 'none',
+                  stroke: '#8EA68A',
+                  'stroke-opacity': '0.52',
+                  'stroke-width': '1.6',
+                  'stroke-linecap': 'round'
+                })
+              );
+            }
+          }
+        }
+
+        const cards = stream.querySelectorAll('.item-card');
+        cards.forEach((card) => {
+          const r = card.getBoundingClientRect();
+          const side = card.dataset.side || 'right';
+          const isStar = card.dataset.highlighted === '1';
+
+          const cardY = r.top - canvasRect.top + Math.min(24, r.height * 0.45);
+          const cardX = side === 'left' ? r.right - canvasRect.left : r.left - canvasRect.left;
+          const stemY = cardY - 14;
+          const stemX = getVineXAtY(stemY, stemDefaultX);
+          const dx = cardX - stemX;
+
+          const cp1x = stemX + dx * 0.16;
+          const cp1y = stemY + (cardY - stemY) * 0.85;
+          const cp2x = stemX + dx * 0.62;
+          const cp2y = cardY;
+
+          const tendrilColor = isStar ? '#C58A52' : '#93A88E';
+          const d = `M ${stemX.toFixed(1)} ${stemY.toFixed(1)} C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${cardX.toFixed(1)} ${cardY.toFixed(1)}`;
+
+          svg.append(
+            svgEl('path', {
+              d,
+              fill: 'none',
+              stroke: tendrilColor,
+              'stroke-opacity': isStar ? '0.88' : '0.72',
+              'stroke-width': isStar ? '1.75' : '1.35',
+              'stroke-linecap': 'round'
+            }),
+            svgEl('circle', {
+              cx: stemX.toFixed(1),
+              cy: stemY.toFixed(1),
+              r: '1.9',
+              fill: isStar ? '#C58A52' : '#6C8569',
+              'fill-opacity': '0.8'
+            }),
+            svgEl('circle', {
+              cx: cardX.toFixed(1),
+              cy: cardY.toFixed(1),
+              r: isStar ? '3.2' : '2.7',
+              fill: isStar ? '#C58A52' : '#7B9477',
+              stroke: '#F7F4ED',
+              'stroke-width': '1'
+            })
+          );
+        });
+      }
+
+      function centerToday(behavior = 'auto') {
+        const anchor = stream.querySelector('.day-group.is-today .node-anchor') ||
+          stream.querySelector('.day-group:last-of-type .node-anchor');
+        if (!anchor) return;
+        const rect = anchor.getBoundingClientRect();
+        const targetY = rect.top + window.scrollY - window.innerHeight * 0.46;
+        window.scrollTo({
+          top: Math.max(0, targetY),
+          behavior
+        });
+      }
+
+      function ensureDateVisible(dateStr) {
+        const allDays = getAllRenderDays();
+        const idx = allDays.findIndex((d) => d.date === dateStr);
+        if (idx === -1) return;
+        const needed = allDays.length - idx + 2;
+        if (needed > uiState.visibleDayCount) {
+          uiState.visibleDayCount = needed;
+          renderTimeline();
+        }
+      }
+
+      function scrollToDate(dateStr) {
+        ensureDateVisible(dateStr);
+        requestAnimationFrame(() => {
+          const el = stream.querySelector(`.day-group[data-date="${dateStr}"]`);
+          if (!el) return;
+          const anchor = el.querySelector('.node-anchor') || el;
+          const rect = anchor.getBoundingClientRect();
+          const targetY = rect.top + window.scrollY - window.innerHeight * 0.36;
+          window.scrollTo({
+            top: Math.max(0, targetY),
+            behavior: 'smooth'
+          });
+          el.classList.add('is-flash');
+          setTimeout(() => el.classList.remove('is-flash'), 1200);
+        });
+      }
+
+      function updateScrollSpy() {
+        const groups = Array.from(stream.querySelectorAll('.day-group'));
+        if (groups.length > 0) {
+          const probeY = window.innerHeight * 0.38;
+          let active = groups[groups.length - 1];
+          let minDist = Infinity;
+          for (const g of groups) {
+            const r = g.getBoundingClientRect();
+            const d = Math.abs(r.top - probeY);
+            if (d < minDist) {
+              minDist = d;
+              active = g;
+            }
+          }
+          const dt = active.dataset.date;
+          if (dt) {
+            const [y, m] = dt.split('-').map(Number);
+            monthWatermark.textContent = `${y} · ${m}月`;
+          }
+        }
+
+        const todayNode = stream.querySelector('.day-group.is-today .node-anchor');
+        if (todayNode) {
+          const r = todayNode.getBoundingClientRect();
+          const near = r.top >= window.innerHeight * 0.16 && r.top <= window.innerHeight * 0.84;
+          backTodayBtn.classList.toggle('is-near-today', near);
+        } else {
+          backTodayBtn.classList.remove('is-near-today');
+        }
+      }
+
+      function renderCalendar() {
+        const year = uiState.calYear;
+        const month = uiState.calMonth;
+        calMonthLabel.textContent = `${year}年 ${month + 1}月`;
+
+        const dayMap = new Map();
+        for (const d of uiState.data.days || []) {
+          dayMap.set(d.date, {
+            count: d.items.length,
+            hasStar: d.items.some((i) => i.highlighted)
+          });
+        }
+
+        const today = uiState.data.today;
+        const firstDay = new Date(year, month, 1);
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const leadingBlanks = (firstDay.getDay() + 6) % 7;
+
+        calDaysGrid.innerHTML = '';
+        for (let i = 0; i < leadingBlanks; i++) {
+          const blank = document.createElement('div');
+          blank.className = 'cal-cell is-empty';
+          calDaysGrid.append(blank);
+        }
+
+        for (let d = 1; d <= daysInMonth; d++) {
+          const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          const info = dayMap.get(dateStr);
+          const isToday = dateStr === today;
+          const isFuture = dateStr > today;
+
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'cal-cell';
+          if (isToday) cell.classList.add('is-today');
+          if (isFuture) cell.classList.add('is-future');
+          if (info && info.count > 0) cell.classList.add('has-data');
+
+          const num = document.createElement('span');
+          num.textContent = String(d);
+          cell.append(num);
+
+          if (info && info.count > 0) {
+            const dot = document.createElement('span');
+            dot.className = `cal-dot${info.hasStar ? ' is-star' : ''}`;
+            cell.append(dot);
+          }
+
+          if (!isFuture) {
+            cell.addEventListener('click', () => {
+              if (info && info.count > 0) {
+                if (uiState.searchQuery || uiState.onlyHighlight) {
+                  uiState.searchQuery = '';
+                  uiState.onlyHighlight = false;
+                  searchInput.value = '';
+                  syncHighlightSwitch();
+                  renderTimeline();
+                }
+                scrollToDate(dateStr);
+              } else {
+                uiState.composerDate = dateStr;
+                uiState.editingKey = null;
+                renderTimeline();
+                scrollToDate(dateStr);
+              }
+              toolDrawer.classList.remove('open');
+              drawerToggleBtn.classList.remove('is-open');
+            });
+          }
+
+          calDaysGrid.append(cell);
+        }
+
+        const stats = uiState.data.stats || { totalDays: 0, totalItems: 0, highlightedItems: 0, totalPhotos: 0 };
+        const statParts = [`已记录 ${stats.totalDays} 天`, `${stats.totalItems} 件事`];
+        if (stats.totalPhotos > 0) statParts.push(`${stats.totalPhotos} 张照片`);
+        if (stats.highlightedItems > 0) statParts.push(`${stats.highlightedItems} 个高光`);
+        drawerStats.textContent = statParts.join(' · ');
+
+        const cfg = uiState.data.dataConfig || {};
+        const fp = cfg.filePath || uiState.data.filePath || '';
+        drawerDataPath.textContent = fp ? `数据：${fp}` : '';
+        drawerDataPath.title = fp ? `笔记：${fp}\n照片：${cfg.assetsDir || ''}` : '';
+        drawerPathBtn.style.display = cfg.isEnvOverride ? 'none' : 'inline-block';
+      }
+
+      drawerPathBtn.addEventListener('click', () => {
+        const cfg = uiState.data.dataConfig || {};
+        drawerPathInput.value = cfg.filePath || uiState.data.filePath || '';
+        drawerPathMsg.textContent = '';
+        drawerPathEditor.classList.toggle('open');
+        if (drawerPathEditor.classList.contains('open')) {
+          drawerPathInput.focus();
+        }
+      });
+
+      drawerPathCancelBtn.addEventListener('click', () => {
+        drawerPathEditor.classList.remove('open');
+        drawerPathMsg.textContent = '';
+      });
+
+      drawerPathSaveBtn.addEventListener('click', async () => {
+        const nextPath = drawerPathInput.value.trim();
+        if (!nextPath) {
+          drawerPathMsg.textContent = '路径不能为空';
+          return;
+        }
+        drawerPathSaveBtn.disabled = true;
+        drawerPathMsg.textContent = '';
+        try {
+          const next = await apiFetch('/api/config/path', {
+            method: 'POST',
+            body: JSON.stringify({ path: nextPath })
+          });
+          if (next && Array.isArray(next.days)) {
+            uiState.data = next;
+            uiState.visibleDayCount = INITIAL_VISIBLE_DAYS;
+            drawerPathEditor.classList.remove('open');
+            renderTimeline();
+            requestAnimationFrame(() => centerToday('smooth'));
+          }
+        } catch (err) {
+          drawerPathMsg.textContent = err.message || '切换失败';
+        } finally {
+          drawerPathSaveBtn.disabled = false;
+        }
+      });
+
+      function syncHighlightSwitch() {
+        highlightToggleRow.classList.toggle('active', uiState.onlyHighlight);
+        highlightToggleRow.setAttribute('aria-checked', String(uiState.onlyHighlight));
+      }
+
+      async function mutateAndApply(url, payload) {
+        uiState.inFlightMutation = true;
+        try {
+          const next = await apiFetch(url, {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+          if (next && Array.isArray(next.days)) {
+            uiState.data = next;
+            renderTimeline();
+          }
+          return next;
+        } catch (err) {
+          console.error('[done_vine] mutation failed:', err);
+          return null;
+        } finally {
+          uiState.inFlightMutation = false;
+        }
+      }
+
+      function showUndoToast(deletedSnapshot) {
+        uiState.lastDeleted = deletedSnapshot;
+        undoToastText.textContent = '已移除一条记录';
+        undoToast.classList.add('visible');
+        if (uiState.undoTimer) clearTimeout(uiState.undoTimer);
+        uiState.undoTimer = setTimeout(() => {
+          undoToast.classList.remove('visible');
+          uiState.lastDeleted = null;
+        }, 5000);
+      }
+
+      undoBtn.addEventListener('click', async () => {
+        if (!uiState.lastDeleted) return;
+        const snap = uiState.lastDeleted;
+        uiState.lastDeleted = null;
+        if (uiState.undoTimer) clearTimeout(uiState.undoTimer);
+        undoToast.classList.remove('visible');
+        await mutateAndApply('/api/item/restore', snap);
+      });
+
+      backTodayBtn.addEventListener('click', () => {
+        centerToday('smooth');
+      });
+
+      drawerToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = toolDrawer.classList.toggle('open');
+        drawerToggleBtn.classList.toggle('is-open', open);
+      });
+
+      toolDrawer.addEventListener('click', (e) => e.stopPropagation());
+
+      calPrevBtn.addEventListener('click', () => {
+        uiState.calMonth -= 1;
+        if (uiState.calMonth < 0) {
+          uiState.calMonth = 11;
+          uiState.calYear -= 1;
+        }
+        renderCalendar();
+      });
+
+      calNextBtn.addEventListener('click', () => {
+        uiState.calMonth += 1;
+        if (uiState.calMonth > 11) {
+          uiState.calMonth = 0;
+          uiState.calYear += 1;
+        }
+        renderCalendar();
+      });
+
+      searchInput.addEventListener('input', () => {
+        uiState.searchQuery = searchInput.value;
+        renderTimeline();
+      });
+
+      highlightToggleRow.addEventListener('click', () => {
+        uiState.onlyHighlight = !uiState.onlyHighlight;
+        syncHighlightSwitch();
+        renderTimeline();
+      });
+
+      highlightToggleRow.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          highlightToggleRow.click();
+        }
+      });
+
+      clearFiltersBtn.addEventListener('click', () => {
+        uiState.searchQuery = '';
+        uiState.onlyHighlight = false;
+        searchInput.value = '';
+        syncHighlightSwitch();
+        renderTimeline();
+        requestAnimationFrame(() => centerToday('smooth'));
+      });
+
+      document.addEventListener('click', () => {
+        let changed = false;
+        if (uiState.openGapKey) {
+          uiState.openGapKey = null;
+          changed = true;
+        }
+        if (toolDrawer.classList.contains('open')) {
+          toolDrawer.classList.remove('open');
+          drawerToggleBtn.classList.remove('is-open');
+        }
+        if (changed) renderTimeline();
+      });
+
+      let scrollTicking = false;
+      window.addEventListener('scroll', () => {
+        uiState.userScrolled = true;
+        if (!scrollTicking) {
+          scrollTicking = true;
+          requestAnimationFrame(() => {
+            updateScrollSpy();
+            scrollTicking = false;
+          });
+        }
+      }, { passive: true });
+
+      window.addEventListener('wheel', () => { uiState.userScrolled = true; }, { passive: true });
+      window.addEventListener('touchstart', () => { uiState.userScrolled = true; }, { passive: true });
+
+      const ro = new ResizeObserver(() => {
+        const prevNarrow = uiState.isNarrow;
+        checkViewportMode();
+        if (prevNarrow !== uiState.isNarrow) {
+          renderTimeline();
+        } else {
+          scheduleDrawVine();
+        }
+      });
+      ro.observe(canvas);
+
+      // 实时文件变更轮询同步
+      setInterval(async () => {
+        if (document.visibilityState !== 'visible') return;
+        if (uiState.inFlightMutation || uiState.editingKey || uiState.composerDate) return;
+        try {
+          const ver = await apiFetch('/api/version', { method: 'GET' });
+          if (ver && ver.version && ver.version !== uiState.data.version) {
+            const oldIds = new Set();
+            for (const d of uiState.data.days || []) {
+              for (const i of d.items || []) oldIds.add(i.id);
+            }
+            const nextState = await apiFetch('/api/state', { method: 'GET' });
+            if (nextState && Array.isArray(nextState.days)) {
+              for (const d of nextState.days) {
+                for (const i of d.items) {
+                  if (!oldIds.has(i.id)) uiState.newlyAddedIds.add(i.id);
+                }
+              }
+              uiState.data = nextState;
+              renderTimeline();
+            }
+          }
+        } catch (_) {}
+      }, 2500);
+
+      renderTimeline();
+      requestAnimationFrame(() => {
+        drawVine();
+        centerToday('auto');
+        setTimeout(() => {
+          uiState.initialCentered = true;
+        }, 180);
+      });
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => {
+          scheduleDrawVine();
+          if (!uiState.userScrolled) {
+            centerToday('auto');
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
